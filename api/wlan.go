@@ -301,6 +301,10 @@ func (w *WLan) WLanIntelligent() (map[string]any, error) {
 	return w.Session.Get("wlan/wlanintelligent", nil, "api")
 }
 
+func (w *WLan) GuestTimeSetting() (map[string]any, error) {
+	return w.Session.Get("wlan/guesttime-setting", nil, "api")
+}
+
 func (w *WLan) FilterMACAddresses(macList, hostnameList []string, ssidIndex, filterStatus string) (string, error) {
 	if len(macList) != len(hostnameList) {
 		return "", fmt.Errorf("number of MAC addresses and hostnames must be the same")

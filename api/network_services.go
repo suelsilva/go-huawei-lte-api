@@ -98,6 +98,10 @@ func (d *Diagnosis) TimeReboot() (map[string]any, error) {
 	return d.Session.Get("diagnosis/time_reboot", nil, "api")
 }
 
+func (d *Diagnosis) WANServiceName() (map[string]any, error) {
+	return d.Session.Get("diagnosis/get-wan-service-name", nil, "api")
+}
+
 // ============================================================================
 // NTWK, Lan, Host, StaticRoute, SNtp, Vpn & VSim Services
 // ============================================================================

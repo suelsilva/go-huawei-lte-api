@@ -106,3 +106,7 @@ func (m *Monitoring) StatisticFeatureSwitch() (map[string]any, error) {
 func (m *Monitoring) WiFiMonthSetting() (map[string]any, error) {
 	return m.Session.Get("monitoring/wifi-month-setting", nil, "api")
 }
+
+func (m *Monitoring) OneKeyDiag() (map[string]any, error) {
+	return m.Session.Get("monitoring/onekey_diag", nil, "api")
+}

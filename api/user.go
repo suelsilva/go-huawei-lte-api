@@ -51,6 +51,10 @@ func (u *User) Rules() (map[string]any, error) {
 	return u.Session.Get("user/rules", nil, "api")
 }
 
+func (u *User) Rule() (map[string]any, error) {
+	return u.Session.Get("user/rule", nil, "api")
+}
+
 func (u *User) SetRules(rules map[string]any) (string, error) {
 	return u.Session.PostSet("user/rules", rules, false, "api", false, false)
 }

@@ -284,6 +284,10 @@ func (v *Voice) VoiperStatus() (map[string]any, error) {
 	return v.Session.Get("voice/voiperstatus", nil, "api")
 }
 
+func (v *Voice) VoLTE() (map[string]any, error) {
+	return v.Session.Get("voice/volte", nil, "api")
+}
+
 type Ussd struct {
 	ApiGroup
 }

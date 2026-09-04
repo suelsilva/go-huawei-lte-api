@@ -98,3 +98,70 @@ func TestTimeFormatting(t *testing.T) {
 		t.Fatalf("expected %s, got %s", str, formatted)
 	}
 }
+
+func TestCESU8Encode(t *testing.T) {
+	cases := []struct {
+		input    string
+		expected []byte
+	}{
+		{"", []byte("")},
+		{"ASCII", []byte("ASCII")},
+		{"\u00e9\u20ac", []byte("\xc3\xa9\xe2\x82\xac")},
+		{"\U00010000", []byte("\xed\xa0\x80\xed\xb0\x80")},
+		{"\U0001f600", []byte("\xed\xa0\xbd\xed\xb8\x80")},
+		{"\U0010ffff", []byte("\xed\xaf\xbf\xed\xbf\xbf")},
+		{"a\U0001f600b\U00010000c", []byte("a\xed\xa0\xbd\xed\xb8\x80b\xed\xa0\x80\xed\xb0\x80c")},
+	}
+
+	for _, c := range cases {
+		got := CESU8Encode(c.input)
+		if string(got) != string(c.expected) {
+			t.Errorf("CESU8Encode(%q) = %q, expected %q", c.input, got, c.expected)
+		}
+	}
+}
+
+func TestCESU8Fix(t *testing.T) {
+	cases := []struct {
+		input    []byte
+		expected []byte
+	}{
+		{[]byte(""), []byte("")},
+		{[]byte("ASCII"), []byte("ASCII")},
+		{[]byte("\xc3\xa9\xe2\x82\xac"), []byte("\xc3\xa9\xe2\x82\xac")},
+		{[]byte("\xed\xa0\x80\xed\xb0\x80"), []byte("\xf0\x90\x80\x80")},
+		{[]byte("\xed\xa0\xbd\xed\xb8\x80"), []byte("\xf0\x9f\x98\x80")},
+		{[]byte("\xed\xaf\xbf\xed\xbf\xbf"), []byte("\xf4\x8f\xbf\xbf")},
+		{[]byte("a\xed\xa0\xbd\xed\xb8\x80b\xed\xa0\x80\xed\xb0\x80c"), []byte("a\xf0\x9f\x98\x80b\xf0\x90\x80\x80c")},
+		// Non-surrogate pairs left unchanged
+		{[]byte("\xed\xa0\x80"), []byte("\xed\xa0\x80")},
+		{[]byte("\xed\xb0\x80\xed\xa0\x80"), []byte("\xed\xb0\x80\xed\xa0\x80")},
+		{[]byte("\xed\x9f\xbf\xed\xb0\x80"), []byte("\xed\x9f\xbf\xed\xb0\x80")},
+		{[]byte("\xed\xa0\x80\xed\xc0\x80"), []byte("\xed\xa0\x80\xed\xc0\x80")},
+	}
+
+	for _, c := range cases {
+		got := CESU8Fix(c.input)
+		if string(got) != string(c.expected) {
+			t.Errorf("CESU8Fix(%q) = %q, expected %q", c.input, got, c.expected)
+		}
+	}
+}
+
+func TestCESU8RoundTrip(t *testing.T) {
+	texts := []string{
+		"plain text",
+		"Zażółć gęślą jaźń",
+		"minimum: \U00010000",
+		"emoji: \U0001f600 \U0001f4f6",
+		"maximum: \U0010ffff",
+	}
+
+	for _, text := range texts {
+		enc := CESU8Encode(text)
+		dec := string(CESU8Fix(enc))
+		if dec != text {
+			t.Errorf("round trip failed for %q: got %q", text, dec)
+		}
+	}
+}

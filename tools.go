@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const DateTimeFormat = "2006-01-02 15:04:05"
@@ -50,6 +51,111 @@ func TimeToString(t time.Time) string {
 	return t.Format(DateTimeFormat)
 }
 
+// CESU8Encode encodes characters outside the BMP (> 0xFFFF) as 6-byte CESU-8 surrogate pairs,
+// ensuring compatibility with Huawei modem XML parsers.
+func CESU8Encode(s string) []byte {
+	hasSupplementary := false
+	for _, r := range s {
+		if r > 0xFFFF {
+			hasSupplementary = true
+			break
+		}
+	}
+	if !hasSupplementary {
+		return []byte(s)
+	}
+
+	buf := AcquireBuffer()
+	defer ReleaseBuffer(buf)
+
+	var utf8Buf [4]byte
+	for _, r := range s {
+		if r <= 0xFFFF {
+			n := utf8.EncodeRune(utf8Buf[:], r)
+			buf.Write(utf8Buf[:n])
+		} else if r <= 0x10FFFF {
+			base := r - 0x10000
+			high := 0xD800 + (base >> 10)
+			low := 0xDC00 + (base & 0x3FF)
+
+			// 3 bytes for high surrogate
+			buf.WriteByte(0xED)
+			buf.WriteByte(byte(0x80 | ((high >> 6) & 0x3F)))
+			buf.WriteByte(byte(0x80 | (high & 0x3F)))
+
+			// 3 bytes for low surrogate
+			buf.WriteByte(0xED)
+			buf.WriteByte(byte(0x80 | ((low >> 6) & 0x3F)))
+			buf.WriteByte(byte(0x80 | (low & 0x3F)))
+		} else {
+			n := utf8.EncodeRune(utf8Buf[:], r)
+			buf.Write(utf8Buf[:n])
+		}
+	}
+
+	res := make([]byte, buf.Len())
+	copy(res, buf.Bytes())
+	return res
+}
+
+// CESU8Fix detects 6-byte CESU-8 surrogate pairs in router responses and converts them
+// to standard 4-byte UTF-8 sequences.
+func CESU8Fix(blob []byte) []byte {
+	if len(blob) < 6 {
+		return blob
+	}
+
+	hasCESU8 := false
+	for i := 0; i <= len(blob)-6; i++ {
+		if blob[i] == 0xED &&
+			blob[i+1] >= 0xA0 && blob[i+1] <= 0xAF &&
+			(blob[i+2]&0xC0) == 0x80 &&
+			blob[i+3] == 0xED &&
+			blob[i+4] >= 0xB0 && blob[i+4] <= 0xBF &&
+			(blob[i+5]&0xC0) == 0x80 {
+			hasCESU8 = true
+			break
+		}
+	}
+
+	if !hasCESU8 {
+		return blob
+	}
+
+	buf := AcquireBuffer()
+	defer ReleaseBuffer(buf)
+
+	var utf8Buf [4]byte
+	i := 0
+	for i < len(blob) {
+		if i <= len(blob)-6 &&
+			blob[i] == 0xED &&
+			blob[i+1] >= 0xA0 && blob[i+1] <= 0xAF &&
+			(blob[i+2]&0xC0) == 0x80 &&
+			blob[i+3] == 0xED &&
+			blob[i+4] >= 0xB0 && blob[i+4] <= 0xBF &&
+			(blob[i+5]&0xC0) == 0x80 {
+
+			code := 0x10000 +
+				(rune(blob[i+1]&0x0F) << 16) +
+				(rune(blob[i+2]&0x3F) << 10) +
+				(rune(blob[i+4]&0x0F) << 6) +
+				rune(blob[i+5]&0x3F)
+
+			n := utf8.EncodeRune(utf8Buf[:], code)
+			buf.Write(utf8Buf[:n])
+			i += 6
+		} else {
+			buf.WriteByte(blob[i])
+			i++
+		}
+	}
+
+	res := make([]byte, buf.Len())
+	copy(res, buf.Bytes())
+	return res
+}
+
 // BuildRequestXML encodes a map or value into a <request>...</request> XML byte slice.
 func BuildRequestXML(data any) ([]byte, error) {
 	buf := AcquireBuffer()
@@ -61,10 +167,8 @@ func BuildRequestXML(data any) ([]byte, error) {
 	}
 	buf.WriteString("</request>")
 
-	// Copy bytes out so buffer can be reused safely
-	res := make([]byte, buf.Len())
-	copy(res, buf.Bytes())
-	return res, nil
+	// Encode supplementary characters outside BMP using CESU-8 for router compatibility
+	return CESU8Encode(buf.String()), nil
 }
 
 func encodeXMLValue(buf *bytes.Buffer, v any) error {
@@ -131,6 +235,7 @@ func encodeXMLValue(buf *bytes.Buffer, v any) error {
 // It checks for <error> tags and parses them into ResponseError.
 // For <response>, it recursively parses into map[string]any or returns a string if primitive.
 func ParseXMLResponse(data []byte) (any, error) {
+	data = CESU8Fix(data)
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {
 		return map[string]any{}, nil

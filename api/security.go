@@ -103,6 +103,10 @@ func (s *Security) ACLs() (map[string]any, error) {
 	return s.Session.Get("security/acls", nil, "api")
 }
 
+func (s *Security) ACL() (map[string]any, error) {
+	return s.Session.Get("security/acl", nil, "api")
+}
+
 func (s *Security) SpecialApplications() (map[string]any, error) {
 	return s.Session.Get("security/special-applications", nil, "api")
 }
