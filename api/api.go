@@ -10,6 +10,7 @@ type Session interface {
 	PostGet(endpoint string, data any, refreshCSRF bool, prefix string, isEncrypted bool, isJSON bool) (map[string]any, error)
 	PostSet(endpoint string, data any, refreshCSRF bool, prefix string, isEncrypted bool, isJSON bool) (string, error)
 	PostFile(endpoint string, files map[string][]byte, data map[string]string, prefix string) (string, error)
+	Login(username, password string, forceNewLogin bool) error
 }
 
 // ApiGroup is the base struct embedded by all API group implementations.

@@ -104,3 +104,57 @@ func (u *User) SessionToken() (map[string]any, error) {
 func (u *User) Heartbeat() (string, error) {
 	return u.Session.PostSet("user/heartbeat", map[string]any{}, false, "api", false, false)
 }
+
+func (u *User) AuthenticationLogin() (map[string]any, error) {
+	return u.Session.Get("user/authentication_login", nil, "api")
+}
+
+func (u *User) ChallengeLogin() (map[string]any, error) {
+	return u.Session.Get("user/challenge_login", nil, "api")
+}
+
+func (u *User) HistoryLogin() (map[string]any, error) {
+	return u.Session.Get("user/history-login", nil, "api")
+}
+
+func (u *User) InputEvent() (map[string]any, error) {
+	return u.Session.Get("user/input_event", nil, "api")
+}
+
+func (u *User) RememberPwd() (map[string]any, error) {
+	return u.Session.Get("user/remember-pwd", nil, "api")
+}
+
+func (u *User) ScreenState() (map[string]any, error) {
+	return u.Session.Get("user/screen_state", nil, "api")
+}
+
+func (u *User) SecondLogin() (map[string]any, error) {
+	return u.Session.Get("user/second_login", nil, "api")
+}
+
+func (u *User) UserSession() (map[string]any, error) {
+	return u.Session.Get("user/session", nil, "api")
+}
+
+func (u *User) SetRemind(remindState string) (string, error) {
+	payload := map[string]any{
+		"remindstate": remindState,
+	}
+	return u.Session.PostSet("user/remind", payload, false, "api", false, false)
+}
+
+func (u *User) WebFeatureSwitch() (map[string]any, error) {
+	return u.Session.Get("user/web-feature-switch", nil, "api")
+}
+
+func (u *User) Logout() (string, error) {
+	payload := map[string]any{
+		"Logout": 1,
+	}
+	return u.Session.PostSet("user/logout", payload, false, "api", false, false)
+}
+
+func (u *User) Login(username, password string, forceNewLogin bool) error {
+	return u.Session.Login(username, password, forceNewLogin)
+}

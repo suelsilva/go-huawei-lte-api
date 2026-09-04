@@ -100,6 +100,18 @@ func (o *OnlineUpdate) CancelDownload() (string, error) {
 	return o.Session.PostSet("online-update/cancel-downloading", map[string]any{}, false, "api", false, false)
 }
 
+func (o *OnlineUpdate) CancelDownloading() (map[string]any, error) {
+	return o.Session.Get("online-update/cancel-downloading", nil, "api")
+}
+
+func (o *OnlineUpdate) SetCancelDownloading() (string, error) {
+	return o.Session.PostSet("online-update/cancel-downloading", map[string]any{}, false, "api", false, false)
+}
+
+func (o *OnlineUpdate) RedirectCancel() (map[string]any, error) {
+	return o.Session.Get("online-update/redirect_cancel", nil, "api")
+}
+
 func (o *OnlineUpdate) UpgradeMessageBox() (map[string]any, error) {
 	return o.Session.Get("online-update/upgrade-messagebox", nil, "api")
 }
@@ -169,12 +181,20 @@ func (s *System) OnlineUpgrade() (map[string]any, error) {
 	return s.Session.Get("system/onlineupg", nil, "api")
 }
 
+func (s *System) OnlineUpg() (map[string]any, error) {
+	return s.OnlineUpgrade()
+}
+
 func (s *System) OnlineState() (map[string]any, error) {
 	return s.Session.Get("system/onlinestate", nil, "api")
 }
 
 func (s *System) Time() (map[string]any, error) {
 	return s.Session.Get("system/time", nil, "api")
+}
+
+func (s *System) HostInfo() (map[string]any, error) {
+	return s.Session.Get("system/HostInfo", nil, "api")
 }
 
 type Led struct {

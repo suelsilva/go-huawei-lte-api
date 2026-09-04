@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -19,12 +20,12 @@ import (
 
 var csrfRegex = regexp.MustCompile(`name="csrf_token"\s+content="([^"]+)"`)
 
-// Session represents a stateful HTTP session to the Huawei LTE modem.
+// Session represents a stateful, high-performance HTTP session to the Huawei LTE modem.
 type Session struct {
 	baseURL        string
 	httpClient     *http.Client
 	tokens         []string
-	mu             sync.Mutex
+	mu             sync.RWMutex
 	timeout        time.Duration
 	encryptionKey  map[string]any
 	rsaPaddingType int
@@ -55,7 +56,6 @@ func NewSession(rawURL string, opts ...SessionOption) (*Session, error) {
 		return nil, fmt.Errorf("invalid modem URL: %w", err)
 	}
 
-	// Clean URL (remove user/pass from URL path if present)
 	cleanURL := fmt.Sprintf("%s://%s", parsed.Scheme, parsed.Host)
 	if !strings.HasSuffix(cleanURL, "/") {
 		cleanURL += "/"
@@ -66,11 +66,28 @@ func NewSession(rawURL string, opts ...SessionOption) (*Session, error) {
 		return nil, fmt.Errorf("failed to create cookie jar: %w", err)
 	}
 
+	// Highly-tuned HTTP transport for local gateway communication
+	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   5 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     false, // HiLink WebUI strictly uses HTTP/1.1
+		MaxIdleConns:          100,
+		MaxIdleConnsPerHost:   20,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		DisableCompression:   false,
+	}
+
 	s := &Session{
 		baseURL: cleanURL,
 		httpClient: &http.Client{
-			Jar:     jar,
-			Timeout: 10 * time.Second,
+			Transport: transport,
+			Jar:       jar,
+			Timeout:   10 * time.Second,
 		},
 		tokens: make([]string, 0),
 	}
@@ -98,7 +115,6 @@ func (s *Session) InitializeTokens() error {
 
 	s.tokens = make([]string, 0)
 
-	// Step 1: Attempt to parse token from root homepage HTML
 	req, err := http.NewRequest(http.MethodGet, s.baseURL, nil)
 	if err != nil {
 		return err
@@ -116,7 +132,6 @@ func (s *Session) InitializeTokens() error {
 		}
 	}
 
-	// Step 2: If no tokens found in HTML, query webserver endpoints
 	if len(s.tokens) == 0 {
 		token, err := s.fetchTokenFromAPI()
 		if err == nil && token != "" {
@@ -128,7 +143,6 @@ func (s *Session) InitializeTokens() error {
 }
 
 func (s *Session) fetchTokenFromAPI() (string, error) {
-	// Try /api/webserver/SesTokInfo first
 	u := s.buildURL("webserver/SesTokInfo", "api")
 	req, err := http.NewRequest(http.MethodGet, u, nil)
 	if err != nil {
@@ -149,7 +163,6 @@ func (s *Session) fetchTokenFromAPI() (string, error) {
 		}
 	}
 
-	// Fallback to /api/webserver/token
 	u = s.buildURL("webserver/token", "api")
 	req, err = http.NewRequest(http.MethodGet, u, nil)
 	if err != nil {
@@ -191,13 +204,12 @@ func (s *Session) popToken() string {
 		s.tokens = s.tokens[1:]
 		return tok
 	}
-	// If only 1 token left, keep using it until server provides new ones
 	return s.tokens[0]
 }
 
 func (s *Session) peekToken() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if len(s.tokens) == 0 {
 		return ""
 	}
@@ -229,18 +241,23 @@ func (s *Session) updateTokensFromHeaders(h http.Header, refreshCSRF bool) {
 	}
 }
 
-// Get performs a GET request to the specified endpoint.
+// Get performs a GET request with background context.
 func (s *Session) Get(endpoint string, params url.Values, prefix string) (map[string]any, error) {
-	return s.getWithRetry(endpoint, params, prefix, true)
+	return s.GetContext(context.Background(), endpoint, params, prefix)
 }
 
-func (s *Session) getWithRetry(endpoint string, params url.Values, prefix string, canRetry bool) (map[string]any, error) {
+// GetContext performs a GET request with a context.Context.
+func (s *Session) GetContext(ctx context.Context, endpoint string, params url.Values, prefix string) (map[string]any, error) {
+	return s.getWithRetry(ctx, endpoint, params, prefix, true)
+}
+
+func (s *Session) getWithRetry(ctx context.Context, endpoint string, params url.Values, prefix string, canRetry bool) (map[string]any, error) {
 	finalURL := s.buildURL(endpoint, prefix)
 	if len(params) > 0 {
 		finalURL += "?" + params.Encode()
 	}
 
-	req, err := http.NewRequest(http.MethodGet, finalURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, finalURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -265,7 +282,7 @@ func (s *Session) getWithRetry(endpoint string, params url.Values, prefix string
 	if err != nil {
 		if canRetry && IsCSRFOrTokenError(err) {
 			_ = s.InitializeTokens()
-			return s.getWithRetry(endpoint, params, prefix, false)
+			return s.getWithRetry(ctx, endpoint, params, prefix, false)
 		}
 		return nil, err
 	}
@@ -279,9 +296,14 @@ func (s *Session) getWithRetry(endpoint string, params url.Values, prefix string
 	return map[string]any{}, nil
 }
 
-// PostGet performs a POST request and expects a structured map response.
+// PostGet performs a POST request and expects a map response.
 func (s *Session) PostGet(endpoint string, data any, refreshCSRF bool, prefix string, isEncrypted bool, isJSON bool) (map[string]any, error) {
-	res, err := s.postWithRetry(endpoint, data, refreshCSRF, prefix, isEncrypted, isJSON, true)
+	return s.PostGetContext(context.Background(), endpoint, data, refreshCSRF, prefix, isEncrypted, isJSON)
+}
+
+// PostGetContext performs a POST request with context.
+func (s *Session) PostGetContext(ctx context.Context, endpoint string, data any, refreshCSRF bool, prefix string, isEncrypted bool, isJSON bool) (map[string]any, error) {
+	res, err := s.postWithRetry(ctx, endpoint, data, refreshCSRF, prefix, isEncrypted, isJSON, true)
 	if err != nil {
 		return nil, err
 	}
@@ -294,9 +316,14 @@ func (s *Session) PostGet(endpoint string, data any, refreshCSRF bool, prefix st
 	return map[string]any{}, nil
 }
 
-// PostSet performs a POST request and expects a simple string response (e.g. "OK").
+// PostSet performs a POST request and expects a string response ("OK").
 func (s *Session) PostSet(endpoint string, data any, refreshCSRF bool, prefix string, isEncrypted bool, isJSON bool) (string, error) {
-	res, err := s.postWithRetry(endpoint, data, refreshCSRF, prefix, isEncrypted, isJSON, true)
+	return s.PostSetContext(context.Background(), endpoint, data, refreshCSRF, prefix, isEncrypted, isJSON)
+}
+
+// PostSetContext performs a POST request with context.
+func (s *Session) PostSetContext(ctx context.Context, endpoint string, data any, refreshCSRF bool, prefix string, isEncrypted bool, isJSON bool) (string, error) {
+	res, err := s.postWithRetry(ctx, endpoint, data, refreshCSRF, prefix, isEncrypted, isJSON, true)
 	if err != nil {
 		return "", err
 	}
@@ -311,7 +338,7 @@ func (s *Session) PostSet(endpoint string, data any, refreshCSRF bool, prefix st
 	return "OK", nil
 }
 
-func (s *Session) postWithRetry(endpoint string, data any, refreshCSRF bool, prefix string, isEncrypted bool, isJSON bool, canRetry bool) (any, error) {
+func (s *Session) postWithRetry(ctx context.Context, endpoint string, data any, refreshCSRF bool, prefix string, isEncrypted bool, isJSON bool, canRetry bool) (any, error) {
 	finalURL := s.buildURL(endpoint, prefix)
 
 	var bodyData []byte
@@ -328,14 +355,14 @@ func (s *Session) postWithRetry(endpoint string, data any, refreshCSRF bool, pre
 	}
 
 	if isEncrypted && len(bodyData) > 0 {
-		encData, err := s.encryptData(bodyData)
+		encData, err := s.encryptData(ctx, bodyData)
 		if err != nil {
 			return nil, fmt.Errorf("failed to encrypt payload: %w", err)
 		}
 		bodyData = []byte(encData)
 	}
 
-	req, err := http.NewRequest(http.MethodPost, finalURL, bytes.NewReader(bodyData))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, finalURL, bytes.NewReader(bodyData))
 	if err != nil {
 		return nil, err
 	}
@@ -371,7 +398,7 @@ func (s *Session) postWithRetry(endpoint string, data any, refreshCSRF bool, pre
 	if err != nil {
 		if canRetry && IsCSRFOrTokenError(err) {
 			_ = s.InitializeTokens()
-			return s.postWithRetry(endpoint, data, refreshCSRF, prefix, isEncrypted, isJSON, false)
+			return s.postWithRetry(ctx, endpoint, data, refreshCSRF, prefix, isEncrypted, isJSON, false)
 		}
 		return nil, err
 	}
@@ -381,10 +408,16 @@ func (s *Session) postWithRetry(endpoint string, data any, refreshCSRF bool, pre
 
 // PostFile uploads files via multipart/form-data.
 func (s *Session) PostFile(endpoint string, files map[string][]byte, data map[string]string, prefix string) (string, error) {
+	return s.PostFileContext(context.Background(), endpoint, files, data, prefix)
+}
+
+// PostFileContext uploads files via multipart/form-data with context.
+func (s *Session) PostFileContext(ctx context.Context, endpoint string, files map[string][]byte, data map[string]string, prefix string) (string, error) {
 	finalURL := s.buildURL(endpoint, prefix)
 
-	var buf bytes.Buffer
-	w := multipart.NewWriter(&buf)
+	buf := AcquireBuffer()
+	defer ReleaseBuffer(buf)
+	w := multipart.NewWriter(buf)
 
 	for k, v := range data {
 		_ = w.WriteField(k, v)
@@ -406,7 +439,7 @@ func (s *Session) PostFile(endpoint string, files map[string][]byte, data map[st
 	}
 	_ = w.Close()
 
-	req, err := http.NewRequest(http.MethodPost, finalURL, &buf)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, finalURL, bytes.NewReader(buf.Bytes()))
 	if err != nil {
 		return "", err
 	}
@@ -443,18 +476,18 @@ func (s *Session) processResponseData(resp *http.Response, body []byte) (any, er
 	return ParseXMLResponse(body)
 }
 
-func (s *Session) encryptData(data []byte) (string, error) {
+func (s *Session) encryptData(ctx context.Context, data []byte) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.encryptionKey == nil {
-		res, err := s.getWithRetry("webserver/publickey", nil, "api", true)
+		res, err := s.getWithRetry(ctx, "webserver/publickey", nil, "api", true)
 		if err != nil {
 			return "", fmt.Errorf("could not fetch publickey: %w", err)
 		}
 		s.encryptionKey = res
 
-		stateLogin, err := s.getWithRetry("user/state-login", nil, "api", true)
+		stateLogin, err := s.getWithRetry(ctx, "user/state-login", nil, "api", true)
 		if err == nil {
 			if pad, ok := stateLogin["rsapadingtype"].(string); ok {
 				if p, err := strconv.Atoi(pad); err == nil {
@@ -477,9 +510,4 @@ func (s *Session) encryptData(data []byte) (string, error) {
 func (s *Session) Close() error {
 	s.httpClient.CloseIdleConnections()
 	return nil
-}
-
-// Context returns a background context.
-func (s *Session) Context() context.Context {
-	return context.Background()
 }

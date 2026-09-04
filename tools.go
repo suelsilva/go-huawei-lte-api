@@ -13,10 +13,32 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 const DateTimeFormat = "2006-01-02 15:04:05"
+
+var bufferPool = sync.Pool{
+	New: func() any {
+		return new(bytes.Buffer)
+	},
+}
+
+// AcquireBuffer gets a buffer from the pool.
+func AcquireBuffer() *bytes.Buffer {
+	buf := bufferPool.Get().(*bytes.Buffer)
+	buf.Reset()
+	return buf
+}
+
+// ReleaseBuffer returns a buffer to the pool.
+func ReleaseBuffer(buf *bytes.Buffer) {
+	if buf.Cap() > 65536 {
+		return // avoid retaining unusually large buffers
+	}
+	bufferPool.Put(buf)
+}
 
 // StringToTime parses datetime in standard Huawei format: "2006-01-02 15:04:05"
 func StringToTime(s string) (time.Time, error) {
@@ -30,13 +52,19 @@ func TimeToString(t time.Time) string {
 
 // BuildRequestXML encodes a map or value into a <request>...</request> XML byte slice.
 func BuildRequestXML(data any) ([]byte, error) {
-	var buf bytes.Buffer
+	buf := AcquireBuffer()
+	defer ReleaseBuffer(buf)
+
 	buf.WriteString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<request>")
-	if err := encodeXMLValue(&buf, data); err != nil {
+	if err := encodeXMLValue(buf, data); err != nil {
 		return nil, err
 	}
 	buf.WriteString("</request>")
-	return buf.Bytes(), nil
+
+	// Copy bytes out so buffer can be reused safely
+	res := make([]byte, buf.Len())
+	copy(res, buf.Bytes())
+	return res, nil
 }
 
 func encodeXMLValue(buf *bytes.Buffer, v any) error {
@@ -69,14 +97,27 @@ func encodeXMLValue(buf *bytes.Buffer, v any) error {
 			buf.WriteString(k)
 			buf.WriteString(">")
 		}
+	case map[string]string:
+		for k, item := range val {
+			buf.WriteString("<")
+			buf.WriteString(k)
+			buf.WriteString(">")
+			xml.EscapeText(buf, []byte(item))
+			buf.WriteString("</")
+			buf.WriteString(k)
+			buf.WriteString(">")
+		}
 	case []any:
 		for _, item := range val {
 			if err := encodeXMLValue(buf, item); err != nil {
 				return err
 			}
 		}
+	case []string:
+		for _, item := range val {
+			xml.EscapeText(buf, []byte(item))
+		}
 	default:
-		// Fallback for custom struct
 		raw, err := xml.Marshal(v)
 		if err != nil {
 			return err
@@ -90,11 +131,12 @@ func encodeXMLValue(buf *bytes.Buffer, v any) error {
 // It checks for <error> tags and parses them into ResponseError.
 // For <response>, it recursively parses into map[string]any or returns a string if primitive.
 func ParseXMLResponse(data []byte) (any, error) {
-	if len(bytes.TrimSpace(data)) == 0 {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
 		return map[string]any{}, nil
 	}
 
-	decoder := xml.NewDecoder(bytes.NewReader(data))
+	decoder := xml.NewDecoder(bytes.NewReader(trimmed))
 	for {
 		tok, err := decoder.Token()
 		if err != nil {
@@ -113,7 +155,6 @@ func ParseXMLResponse(data []byte) (any, error) {
 			if name == "response" {
 				return parseXMLNode(decoder)
 			}
-			// Root element other than response/error
 			val, err := parseXMLNode(decoder)
 			return map[string]any{name: val}, err
 		}
@@ -199,9 +240,30 @@ func parseXMLNode(d *xml.Decoder) (any, error) {
 	return resultMap, nil
 }
 
+// EnforceListResponse ensures that data[pluralKey][singularKey] is always a []any slice.
+func EnforceListResponse(data map[string]any, singularKey, pluralKey string) map[string]any {
+	if pluralKey == "" {
+		pluralKey = singularKey + "s"
+	}
+	pMap, ok := data[pluralKey].(map[string]any)
+	if !ok || pMap == nil {
+		data[pluralKey] = map[string]any{
+			singularKey: []any{},
+		}
+		return data
+	}
+	singleItem, exists := pMap[singularKey]
+	if !exists || singleItem == nil {
+		pMap[singularKey] = []any{}
+		return data
+	}
+	if _, isSlice := singleItem.([]any); !isSlice {
+		pMap[singularKey] = []any{singleItem}
+	}
+	return data
+}
+
 // RSAEncrypt implements Huawei's block-by-block RSA encryption.
-// rsaE and rsaN are hexadecimal string representation of the public key.
-// padding: 0 for PKCS1v15 (block 245), 1 for OAEP (block 214).
 func RSAEncrypt(rsaE, rsaN string, data []byte, padding int) (string, error) {
 	n := new(big.Int)
 	if _, ok := n.SetString(rsaN, 16); !ok {

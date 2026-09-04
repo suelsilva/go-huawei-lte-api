@@ -98,3 +98,23 @@ func (s *Security) SetVirtualServers(servers map[string]any) (string, error) {
 func (s *Security) NAT() (map[string]any, error) {
 	return s.Session.Get("security/nat", nil, "api")
 }
+
+func (s *Security) ACLs() (map[string]any, error) {
+	return s.Session.Get("security/acls", nil, "api")
+}
+
+func (s *Security) SpecialApplications() (map[string]any, error) {
+	return s.Session.Get("security/special-applications", nil, "api")
+}
+
+func (s *Security) WhiteLANIPFilter() (map[string]any, error) {
+	return s.Session.Get("security/white-lan-ip-filter", nil, "api")
+}
+
+func (s *Security) WhiteURLFilter() (map[string]any, error) {
+	return s.Session.Get("security/white-url-filter", nil, "api")
+}
+
+func (s *Security) SetWhiteURLFilter(urlfilters map[string]any) (string, error) {
+	return s.Session.PostSet("security/white-url-filter", urlfilters, false, "api", false, false)
+}

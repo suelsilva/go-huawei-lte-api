@@ -76,3 +76,33 @@ func (m *Monitoring) TrafficAlertState() (map[string]any, error) {
 func (m *Monitoring) TrafficThresholdInterval() (map[string]any, error) {
 	return m.Session.Get("monitoring/traffic_threshold_interval", nil, "api")
 }
+
+func (m *Monitoring) DailyDataLimit() (map[string]any, error) {
+	return m.Session.Get("monitoring/daily-data-limit", nil, "api")
+}
+
+func (m *Monitoring) MonthStatisticsWLan() (map[string]any, error) {
+	return m.Session.Get("monitoring/month_statistics_wlan", nil, "api")
+}
+
+func (m *Monitoring) StartDateWLan() (map[string]any, error) {
+	return m.Session.Get("monitoring/start_date_wlan", nil, "api")
+}
+
+func (m *Monitoring) SetStartDateWLan(startDay int, dataLimit string, monthThreshold int) (string, error) {
+	payload := map[string]any{
+		"StartDay":       startDay,
+		"DataLimit":      dataLimit,
+		"MonthThreshold": monthThreshold,
+		"SettingEnable":  1,
+	}
+	return m.Session.PostSet("monitoring/start_date_wlan", payload, false, "api", false, false)
+}
+
+func (m *Monitoring) StatisticFeatureSwitch() (map[string]any, error) {
+	return m.Session.Get("monitoring/statistic-feature-switch", nil, "api")
+}
+
+func (m *Monitoring) WiFiMonthSetting() (map[string]any, error) {
+	return m.Session.Get("monitoring/wifi-month-setting", nil, "api")
+}

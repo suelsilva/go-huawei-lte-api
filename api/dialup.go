@@ -147,3 +147,28 @@ func (d *DialUp) SetConnection(roamingDisabled bool) (string, error) {
 	}
 	return d.Session.PostSet("dialup/connection", payload, false, "api", false, false)
 }
+
+func (d *DialUp) SetConnectionSettings(roamAutoConnectEnable bool, maxIdleTime, connectMode, mtu int, autoDialSwitch, pdpAlwaysOn bool) (string, error) {
+	roam := 0
+	if roamAutoConnectEnable {
+		roam = 1
+	}
+	autoDial := 0
+	if autoDialSwitch {
+		autoDial = 1
+	}
+	pdp := 0
+	if pdpAlwaysOn {
+		pdp = 1
+	}
+
+	payload := map[string]any{
+		"RoamAutoConnectEnable": roam,
+		"MaxIdelTime":           maxIdleTime,
+		"ConnectMode":           connectMode,
+		"MTU":                   mtu,
+		"auto_dial_switch":      autoDial,
+		"pdp_always_on":         pdp,
+	}
+	return d.Session.PostSet("dialup/connection", payload, false, "api", false, false)
+}

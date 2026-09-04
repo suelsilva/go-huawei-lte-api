@@ -220,3 +220,97 @@ func (s *SMS) SetSMSCenterNumber(sca string) (string, error) {
 func (s *SMS) PhoneFeatureSwitch() (map[string]any, error) {
 	return s.Session.Get("sms/phone-feature-switch", nil, "api")
 }
+
+func (s *SMS) CopySMS() (map[string]any, error) {
+	return s.Session.Get("sms/copy-sms", nil, "api")
+}
+
+func (s *SMS) MoveSMS() (map[string]any, error) {
+	return s.Session.Get("sms/move-sms", nil, "api")
+}
+
+func (s *SMS) RecoverSMS() (map[string]any, error) {
+	return s.Session.Get("sms/recover-sms", nil, "api")
+}
+
+func (s *SMS) SplitSMS() (map[string]any, error) {
+	return s.Session.Get("sms/split-sms", nil, "api")
+}
+
+func (s *SMS) SMSListContact(pageIndex, readCount int) (map[string]any, error) {
+	payload := map[string]any{
+		"pageindex": pageIndex,
+		"readcount": readCount,
+	}
+	return s.Session.PostGet("sms/sms-list-contact", payload, false, "api", false, false)
+}
+
+func (s *SMS) GetSMSListPDU(pageIndex, readCount, boxType int) (map[string]any, error) {
+	payload := map[string]any{
+		"PageIndex": pageIndex,
+		"ReadCount": readCount,
+		"BoxType":   boxType,
+	}
+	return s.Session.PostGet("sms/sms-list-pdu", payload, false, "api", false, false)
+}
+
+func (s *SMS) SendSMSPDU(pdu string, length int, smsIndex int, sca string, validity int, statusReport bool, saveMode int, sendType int) (string, error) {
+	if smsIndex == 0 {
+		smsIndex = -1
+	}
+	if validity == 0 {
+		validity = 10752
+	}
+	report := 0
+	if statusReport {
+		report = 1
+	}
+	payload := map[string]any{
+		"Index":      smsIndex,
+		"PDU":        pdu,
+		"Length":     length,
+		"SaveMode":   saveMode,
+		"Validity":   validity,
+		"Sca":        sca,
+		"UseSReport": report,
+		"SendType":   sendType,
+	}
+	return s.Session.PostSet("sms/send-sms-pdu", payload, false, "api", false, false)
+}
+
+// GetMessages retrieves all SMS messages for a given box type across pages.
+func (s *SMS) GetMessages(boxType int, unreadPreferred bool) ([]map[string]any, error) {
+	var allMessages []map[string]any
+	page := 1
+	for {
+		resp, err := s.GetSMSList(page, boxType, 20, 1, false, unreadPreferred)
+		if err != nil {
+			return allMessages, err
+		}
+		msgs, ok := resp["Messages"].(map[string]any)
+		if !ok {
+			break
+		}
+		rawMsgList, ok := msgs["Message"]
+		if !ok {
+			break
+		}
+		switch m := rawMsgList.(type) {
+		case []any:
+			if len(m) == 0 {
+				return allMessages, nil
+			}
+			for _, item := range m {
+				if itemMap, ok := item.(map[string]any); ok {
+					allMessages = append(allMessages, itemMap)
+				}
+			}
+		case map[string]any:
+			allMessages = append(allMessages, m)
+		default:
+			return allMessages, nil
+		}
+		page++
+	}
+	return allMessages, nil
+}

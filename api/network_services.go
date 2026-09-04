@@ -94,6 +94,10 @@ func (d *Diagnosis) ActPDown() (string, error) {
 	return d.Session.PostSet("diagnosis/act_pdown", map[string]any{"action": 1}, false, "api", false, false)
 }
 
+func (d *Diagnosis) TimeReboot() (map[string]any, error) {
+	return d.Session.Get("diagnosis/time_reboot", nil, "api")
+}
+
 // ============================================================================
 // NTWK, Lan, Host, StaticRoute, SNtp, Vpn & VSim Services
 // ============================================================================
@@ -216,6 +220,25 @@ func (v *Vpn) SetL2TPSettings(settings map[string]any) (string, error) {
 
 func (v *Vpn) SetPPTPSettings(settings map[string]any) (string, error) {
 	return v.Session.PostSet("vpn/pptp_settings", settings, false, "api", false, false)
+}
+
+func (v *Vpn) Status() (map[string]any, error) {
+	return v.Session.Get("vpn/status", nil, "api")
+}
+
+func (v *Vpn) ToggleStatus(enable bool, vpnType string) (string, error) {
+	if vpnType == "" {
+		vpnType = "pptp"
+	}
+	val := "0"
+	if enable {
+		val = "1"
+	}
+	payload := map[string]any{
+		"enable": val,
+	}
+	endpoint := "vpn/" + vpnType + "_settings"
+	return v.Session.PostSet(endpoint, payload, true, "api", false, false)
 }
 
 type VSim struct {

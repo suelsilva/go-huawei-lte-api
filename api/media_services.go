@@ -1,5 +1,9 @@
 package api
 
+import (
+	"time"
+)
+
 // ============================================================================
 // PhoneBook (Pb), SDCard, Usb & Voice Services
 // ============================================================================
@@ -55,6 +59,26 @@ func (p *Pb) PBSync() (string, error) {
 
 func (p *Pb) PBGroupList() (map[string]any, error) {
 	return p.Session.Get("pb/pb-group-list", nil, "api")
+}
+
+func (p *Pb) GroupDelete(groupID int) (string, error) {
+	payload := map[string]any{"GroupID": groupID}
+	return p.Session.PostSet("pb/group-delete", payload, false, "api", false, false)
+}
+
+func (p *Pb) GroupNew(nameStr string) (string, error) {
+	payload := map[string]any{"GroupName": nameStr}
+	return p.Session.PostSet("pb/group-new", payload, false, "api", false, false)
+}
+
+func (p *Pb) GroupList(page, readCount, sortType, ascending int) (map[string]any, error) {
+	payload := map[string]any{
+		"PageIndex": page,
+		"ReadCount": readCount,
+		"SortType":  sortType,
+		"Ascending": ascending,
+	}
+	return p.Session.PostGet("pb/group-list", payload, false, "api", false, false)
 }
 
 type SdCard struct {
@@ -115,7 +139,61 @@ func (s *SdCard) SdCardFormat() (string, error) {
 }
 
 func (s *SdCard) SdCardCapacity() (map[string]any, error) {
-	return s.Session.Get("sdcard/sdcardcapacity", nil, "api")
+	return s.Session.Get("sdcard/sdcapacity", nil, "api")
+}
+
+func (s *SdCard) SDCapacity() (map[string]any, error) {
+	return s.SdCardCapacity()
+}
+
+func (s *SdCard) FileUpload() (map[string]any, error) {
+	return s.Session.Get("sdcard/fileupload", nil, "api")
+}
+
+func (s *SdCard) PrinterList() (map[string]any, error) {
+	return s.Session.Get("sdcard/printerlist", nil, "api")
+}
+
+func (s *SdCard) SDFile() (map[string]any, error) {
+	return s.Session.Get("sdcard/sdfile", nil, "api")
+}
+
+func (s *SdCard) ShareAccount() (map[string]any, error) {
+	return s.Session.Get("sdcard/share-account", nil, "api")
+}
+
+func (s *SdCard) CreateDir(name, currentPath string, created *time.Time) (string, error) {
+	if currentPath == "" {
+		currentPath = "/"
+	}
+	t := time.Now()
+	if created != nil {
+		t = *created
+	}
+	payload := map[string]any{
+		"CurrentPath": currentPath,
+		"FileName":    name,
+		"Time": map[string]any{
+			"Year":  t.Year(),
+			"Month": int(t.Month()),
+			"Day":   t.Day(),
+			"Hour":  t.Hour(),
+			"Min":   t.Minute(),
+			"Sec":   t.Second(),
+		},
+	}
+	return s.Session.PostSet("sdcard/createdir", payload, false, "api", false, false)
+}
+
+func (s *SdCard) DeleteFile(name, currentPath string) (string, error) {
+	if currentPath == "" {
+		currentPath = "/"
+	}
+	payload := map[string]any{
+		"CurrentPath":    currentPath,
+		"DeleteFileList": name,
+	}
+	return s.Session.PostSet("sdcard/deletefile", payload, false, "api", false, false)
 }
 
 type UsbPrinter struct {
@@ -192,6 +270,18 @@ func (v *Voice) SetSIPServer(server map[string]any) (string, error) {
 
 func (v *Voice) SetSpeedDial(dial map[string]any) (string, error) {
 	return v.Session.PostSet("voice/speeddial", dial, false, "api", false, false)
+}
+
+func (v *Voice) Codec() (map[string]any, error) {
+	return v.Session.Get("voice/codec", nil, "api")
+}
+
+func (v *Voice) VoiceBusy() (map[string]any, error) {
+	return v.Session.Get("voice/voicebusy", nil, "api")
+}
+
+func (v *Voice) VoiperStatus() (map[string]any, error) {
+	return v.Session.Get("voice/voiperstatus", nil, "api")
 }
 
 type Ussd struct {

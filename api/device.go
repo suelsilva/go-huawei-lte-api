@@ -55,6 +55,10 @@ func (d *Device) SetControl(control int) (string, error) {
 	return d.Session.PostSet("device/control", payload, false, "api", false, false)
 }
 
+func (d *Device) Control(control int) (string, error) {
+	return d.SetControl(control)
+}
+
 func (d *Device) Reboot() (string, error) {
 	return d.SetControl(1)
 }
@@ -117,4 +121,8 @@ func (d *Device) Mode(mode int) (string, error) {
 
 func (d *Device) SetMode(mode int) (string, error) {
 	return d.Mode(mode)
+}
+
+func (d *Device) CompressLogfile() (map[string]any, error) {
+	return d.Session.Get("device/compresslogfile", nil, "api")
 }

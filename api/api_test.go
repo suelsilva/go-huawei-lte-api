@@ -37,6 +37,11 @@ func (m *mockSession) PostFile(endpoint string, files map[string][]byte, data ma
 	return "OK", nil
 }
 
+func (m *mockSession) Login(username, password string, forceNewLogin bool) error {
+	m.lastEndpoint = "user/login"
+	return nil
+}
+
 func TestAPINetEndpoints(t *testing.T) {
 	mock := &mockSession{}
 	net := NewNet(mock)
