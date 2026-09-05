@@ -22,3 +22,13 @@ type ApiGroup struct {
 func NewApiGroup(s Session) ApiGroup {
 	return ApiGroup{Session: s}
 }
+
+// XMLParam represents a single key-value parameter in an ordered sequence.
+type XMLParam struct {
+	Key   string
+	Value any
+}
+
+// XMLParams is an ordered list of XML parameters that preserves insertion order.
+type XMLParams []XMLParam
+

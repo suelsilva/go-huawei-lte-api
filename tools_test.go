@@ -29,6 +29,45 @@ func TestBuildRequestXML(t *testing.T) {
 	}
 }
 
+func TestBuildRequestXMLParamsOrdered(t *testing.T) {
+	params := XMLParams{
+		{Key: "PageIndex", Value: 1},
+		{Key: "ReadCount", Value: 20},
+		{Key: "BoxType", Value: 1},
+		{Key: "SortType", Value: 0},
+		{Key: "Ascending", Value: 0},
+		{Key: "UnreadPreferred", Value: 0},
+	}
+
+	xmlBytes, err := BuildRequestXML(params)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	xmlStr := string(xmlBytes)
+	expectedOrder := []string{
+		"<PageIndex>1</PageIndex>",
+		"<ReadCount>20</ReadCount>",
+		"<BoxType>1</BoxType>",
+		"<SortType>0</SortType>",
+		"<Ascending>0</Ascending>",
+		"<UnreadPreferred>0</UnreadPreferred>",
+	}
+
+	lastIdx := 0
+	for _, tag := range expectedOrder {
+		idx := strings.Index(xmlStr, tag)
+		if idx == -1 {
+			t.Fatalf("missing expected tag %s in %s", tag, xmlStr)
+		}
+		if idx < lastIdx {
+			t.Fatalf("tag %s appeared out of order at %d (previous was at %d)", tag, idx, lastIdx)
+		}
+		lastIdx = idx
+	}
+}
+
+
 func TestParseXMLResponseOK(t *testing.T) {
 	raw := []byte(`<?xml version="1.0" encoding="UTF-8"?><response>OK</response>`)
 	val, err := ParseXMLResponse(raw)

@@ -16,9 +16,18 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/suel/go-huawei-lte-api/api"
 )
 
+// XMLParam is an alias for api.XMLParam to support ordered XML payloads.
+type XMLParam = api.XMLParam
+
+// XMLParams is an alias for api.XMLParams to support ordered XML payloads.
+type XMLParams = api.XMLParams
+
 const DateTimeFormat = "2006-01-02 15:04:05"
+
 
 var bufferPool = sync.Pool{
 	New: func() any {
@@ -188,6 +197,30 @@ func encodeXMLValue(buf *bytes.Buffer, v any) error {
 			buf.WriteString("1")
 		} else {
 			buf.WriteString("0")
+		}
+	case api.XMLParams:
+		for _, param := range val {
+			buf.WriteString("<")
+			buf.WriteString(param.Key)
+			buf.WriteString(">")
+			if err := encodeXMLValue(buf, param.Value); err != nil {
+				return err
+			}
+			buf.WriteString("</")
+			buf.WriteString(param.Key)
+			buf.WriteString(">")
+		}
+	case []api.XMLParam:
+		for _, param := range val {
+			buf.WriteString("<")
+			buf.WriteString(param.Key)
+			buf.WriteString(">")
+			if err := encodeXMLValue(buf, param.Value); err != nil {
+				return err
+			}
+			buf.WriteString("</")
+			buf.WriteString(param.Key)
+			buf.WriteString(">")
 		}
 	case map[string]any:
 		for k, item := range val {

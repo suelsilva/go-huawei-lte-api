@@ -43,13 +43,13 @@ func (s *SMS) GetSMSList(page, boxType, readCount, sortType int, ascending, unre
 		unreadPref = 1
 	}
 
-	payload := map[string]any{
-		"PageIndex":       page,
-		"ReadCount":       readCount,
-		"BoxType":         boxType,
-		"SortType":        sortType,
-		"Ascending":       asc,
-		"UnreadPreferred": unreadPref,
+	payload := XMLParams{
+		{Key: "PageIndex", Value: page},
+		{Key: "ReadCount", Value: readCount},
+		{Key: "BoxType", Value: boxType},
+		{Key: "SortType", Value: sortType},
+		{Key: "Ascending", Value: asc},
+		{Key: "UnreadPreferred", Value: unreadPref},
 	}
 	return s.Session.PostGet("sms/sms-list", payload, false, "api", false, false)
 }
@@ -91,14 +91,14 @@ func (s *SMS) SaveSMS(phoneNumbers []string, message string, smsIndex int, sca s
 		phonesMap["Phone"] = phoneNumbers
 	}
 
-	payload := map[string]any{
-		"Index":    smsIndex,
-		"Phones":   phonesMap,
-		"Sca":      sca,
-		"Content":  message,
-		"Length":   len(message),
-		"Reserved": textMode,
-		"Date":     fromDate,
+	payload := XMLParams{
+		{Key: "Index", Value: smsIndex},
+		{Key: "Phones", Value: phonesMap},
+		{Key: "Sca", Value: sca},
+		{Key: "Content", Value: message},
+		{Key: "Length", Value: len(message)},
+		{Key: "Reserved", Value: textMode},
+		{Key: "Date", Value: fromDate},
 	}
 	return s.Session.PostSet("sms/save-sms", payload, false, "api", false, false)
 }
@@ -114,14 +114,14 @@ func (s *SMS) SendSMS(phoneNumbers []string, message string, smsIndex int, sca s
 		phonesMap["Phone"] = phoneNumbers
 	}
 
-	payload := map[string]any{
-		"Index":    smsIndex,
-		"Phones":   phonesMap,
-		"Sca":      sca,
-		"Content":  message,
-		"Length":   len(message),
-		"Reserved": textMode,
-		"Date":     fromDate,
+	payload := XMLParams{
+		{Key: "Index", Value: smsIndex},
+		{Key: "Phones", Value: phonesMap},
+		{Key: "Sca", Value: sca},
+		{Key: "Content", Value: message},
+		{Key: "Length", Value: len(message)},
+		{Key: "Reserved", Value: textMode},
+		{Key: "Date", Value: fromDate},
 	}
 	return s.Session.PostSet("sms/send-sms", payload, false, "api", false, false)
 }
